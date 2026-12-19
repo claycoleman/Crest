@@ -146,9 +146,14 @@ struct BrowserPlatformCommandPaletteField: NSViewRepresentable {
                     event.window?.firstResponder === editor
                 else { return event }
                 model.updateHeldModifiers(EventModifiers(event.modifierFlags))
-                guard event.type == .keyDown, Self.returnKeys.contains(event.keyCode),
-                    !event.modifierFlags.intersection([.command, .shift, .option]).isEmpty,
-                    (editor as? NSTextView)?.hasMarkedText() != true
+                guard event.type == .keyDown, (editor as? NSTextView)?.hasMarkedText() != true else { return event }
+                if event.keyCode == Self.tabKey, event.modifierFlags.contains(.option),
+                    !event.modifierFlags.contains(.shift)
+                {
+                    return model.editSelectedResult() ? nil : event
+                }
+                guard Self.returnKeys.contains(event.keyCode),
+                    !event.modifierFlags.intersection([.command, .shift, .option]).isEmpty
                 else { return event }
                 model.pressReturn(modifiers: EventModifiers(event.modifierFlags))
                 return nil
@@ -157,6 +162,7 @@ struct BrowserPlatformCommandPaletteField: NSViewRepresentable {
 
         /// Return and the keypad's Enter.
         private static let returnKeys: Set<UInt16> = [36, 76]
+        private static let tabKey: UInt16 = 48
 
         private func stopWatchingKeys() {
             if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
@@ -279,7 +285,11 @@ struct BrowserPlatformCommandPaletteField: NSViewRepresentable {
                 return true
             case #selector(NSResponder.moveRight(_:)), #selector(NSResponder.moveToEndOfLine(_:)),
                 #selector(NSResponder.moveToEndOfDocument(_:)):
-                return model.acceptURLCompletion()
+                if model.acceptURLCompletion() { return true }
+                guard selector == #selector(NSResponder.moveRight(_:)),
+                    textView.selectedRange().location == textView.string.utf16.count
+                else { return false }
+                return model.editSelectedResult()
             case #selector(NSResponder.deleteBackward(_:)), #selector(NSResponder.deleteForward(_:)):
                 if shifted, model.forgetSelectedRow() { return true }
                 guard selector == #selector(NSResponder.deleteBackward(_:)), textView.string.isEmpty else {

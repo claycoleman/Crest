@@ -430,8 +430,12 @@ class ExtensionSidePanel final : public extensions::ExtensionView,
                                  public extensions::ExtensionHostObserver {
  public:
   ExtensionSidePanel(std::unique_ptr<extensions::ExtensionViewHost> host,
-                     std::string extension_id, void (^closed)(void))
-      : host_(std::move(host)), extension_id_(std::move(extension_id)), closed_([closed copy]) {
+                     std::string extension_id, content::WebContents* owner,
+                     int window_id, std::optional<int> tab_id, std::string path,
+                     void (^closed)(void))
+      : host_(std::move(host)), extension_id_(std::move(extension_id)),
+        owner_(owner->GetWeakPtr()), window_id_(window_id),
+        tab_id_(tab_id), path_(std::move(path)), closed_([closed copy]) {
     container_ = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 360, 600)];
     container_.autoresizesSubviews = YES;
     host_->set_view(this);
@@ -455,6 +459,16 @@ class ExtensionSidePanel final : public extensions::ExtensionView,
   // card; the panel document goes away with this object.
   void Retract() { Dismiss(); }
   void Close() {
+    if (open_event_sent_) {
+      open_event_sent_ = false;
+      if (owner_) {
+        if (Browser* browser = crest::EngineBinding::Get().Browsers().Holding(owner_.get())) {
+          if (auto* service = extensions::SidePanelService::Get(browser->GetProfile())) {
+            service->DispatchOnClosedEvent(extension_id_, window_id_, tab_id_, path_);
+          }
+        }
+      }
+    }
     weak_factory_.InvalidateWeakPtrs();
     closed_ = nil;
     if (host_) { host_->RemoveObserver(this); host_.reset(); }
@@ -468,7 +482,15 @@ class ExtensionSidePanel final : public extensions::ExtensionView,
   bool HandleKeyboardEvent(content::WebContents*, const input::NativeWebKeyboardEvent& event) override {
     return PassToMenuBar(event, container_.window);
   }
-  void OnLoaded() override {}
+  void OnLoaded() override {
+    if (open_event_sent_ || !owner_) return;
+    if (Browser* browser = crest::EngineBinding::Get().Browsers().Holding(owner_.get())) {
+      if (auto* service = extensions::SidePanelService::Get(browser->GetProfile())) {
+        service->DispatchOnOpenedEvent(extension_id_, window_id_, tab_id_, path_);
+        open_event_sent_ = true;
+      }
+    }
+  }
   void OnExtensionHostDestroyed(extensions::ExtensionHost* host) override {
     if (host_.get() == host) host_.release();
     Dismiss();
@@ -483,6 +505,11 @@ class ExtensionSidePanel final : public extensions::ExtensionView,
   }
   std::unique_ptr<extensions::ExtensionViewHost> host_;
   std::string extension_id_;
+  base::WeakPtr<content::WebContents> owner_;
+  const int window_id_;
+  const std::optional<int> tab_id_;
+  const std::string path_;
+  bool open_event_sent_ = false;
   void (^__strong closed_)(void);
   NSView* __strong container_ = nil;
   base::WeakPtrFactory<ExtensionSidePanel> weak_factory_{this};
@@ -927,8 +954,12 @@ using CrestChromiumUIStart = void (*)(id<CrestMacShell> shell, const crest_engin
   auto panel = extensions::ExtensionViewHostFactory::CreateSidePanelHost(*extension, url,
       browser, browser->tab_strip_model()->GetTabForWebContents(contents));
   if (!panel) return nil;
+  const int tab_id = sessions::SessionTabHelper::IdForTab(contents).id();
+  const std::optional<int> event_tab_id =
+      service->GetSpecificOptionsForTab(*extension, tab_id).path ? std::optional<int>(tab_id) : std::nullopt;
   PageViews& views = ViewsFor(key, contents);
-  views.side_panel = std::make_unique<ExtensionSidePanel>(std::move(panel), extension->id(), closed);
+  views.side_panel = std::make_unique<ExtensionSidePanel>(std::move(panel), extension->id(), contents,
+      extensions::ExtensionTabUtil::GetWindowId(browser), event_tab_id, std::string(url.path()), closed);
   return views.side_panel->container();
 }
 - (void)closeSidePanelForPage:(NSUUID*)pageID {

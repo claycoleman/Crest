@@ -144,12 +144,17 @@ public sealed partial class Palette {
         }
         var found = Intents(query);
         bool searches = found.FirstOrDefault()?.Kind == PaletteRowKind.Search;
+        bool opensAddress = found.FirstOrDefault()?.Kind == PaletteRowKind.OpenAddress;
         bool completes = question.AllowsCompletion && (!searches || query.IsName);
-        var habit = Preferences.LearnsChoices ? context.Memory.Habit(query.Text, context.Now) : null;
+        // An address is a destination in its own right: neither a learned pick
+        // nor a longer history prefix may take Return somewhere the person did
+        // not type. Those matches remain below the address row.
+        var habit = Preferences.LearnsChoices && !opensAddress ? context.Memory.Habit(query.Text, context.Now) : null;
         var completion = completes ? Completion(question) : null;
         if (completion is not null && habit is not null && habit != PaletteDestination.Address(completion.Opens)) completion = null;
         var ranked = Rank(query, question, found.FirstOrDefault());
-        var lead = PaletteLeadRule.First(context, new(query, completion, completes ? habit : null, ranked, completes, searches));
+        var lead = opensAddress && completion is null ? null
+            : PaletteLeadRule.First(context, new(query, completion, completes ? habit : null, ranked, completes, searches));
         if (lead is not null) ranked.RemoveAll(entry => entry.Row with { Reason = lead.Row.Reason } == lead.Row);
         List<PaletteGroup> groups = [];
         List<PaletteRow> intents = [];

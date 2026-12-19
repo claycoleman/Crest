@@ -136,6 +136,20 @@ public sealed partial class BrowserContractsTests {
         Assert.Equal("https://www.example.org/wiki/Page", Opens("example.org/wiki/Page"));
     }
 
+    /// An address typed into the palette opens itself even when a longer page
+    /// in history starts with it; the history match stays available below.
+    [Fact]
+    public void ATypedAddressLeadsAheadOfALongerHistoryMatch() {
+        var (session, space) = PaletteSession([], ("https://docs.example/guide", "Guide", 1, 2, 1));
+        using var device = new TestDevice(session);
+        var window = device.Open(space);
+        var rows = device.Query(Asking(device, window, "docs.example")).Groups.SelectMany(group => group.Rows.Select(ranked => ranked.Row)).ToArray();
+
+        Assert.Equal(PaletteRowKind.OpenAddress, rows[0].Kind);
+        Assert.Equal("https://docs.example", rows[0].Address);
+        Assert.Contains(rows, row => row.Kind == PaletteRowKind.History && row.Address == "https://docs.example/guide");
+    }
+
     /// The row Return runs for each text typed into `RankingSpace`, with what
     /// the field completes: a word that names a site the field completes
     /// leads from two letters, as the tab on that site, an open one before a

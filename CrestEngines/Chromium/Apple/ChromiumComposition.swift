@@ -192,10 +192,14 @@
         /// a panel instead of a popup. The card belongs to the page's own
         /// window's page row.
         static func routeSidePanel(_ requested: SidePanelRequested) {
-            guard let shell, !shell.isQuitting, let page = chromiumEngine?.page(requested.pageID),
-                let window = page.surface.window
+            guard let shell, !shell.isQuitting, let page = chromiumEngine?.page(requested.pageID)
             else { return }
-            guard let windowID = shell.windows?.pageRowWindowID(of: window),
+            // A panel belongs to its tab even when that tab is in the
+            // background, whose page need not be mounted in a window. Its
+            // window pool keeps the card until the tab shows again.
+            let windowID = page.surface.window.flatMap { shell.windows?.pageRowWindowID(of: $0) }
+                ?? page.pageHost?.windowRouting?.pool?.windowID
+            guard let windowID,
                 let host = BrowserExtensionSidePanelHosts.host(for: windowID)
             else {
                 // A Quick Window or setup page has no card row to hold a panel,

@@ -66,6 +66,33 @@ final class BrowserCommandPaletteCompletionTests: XCTestCase {
         XCTAssertEqual(accepted, ["ta.example"])
     }
 
+    func testEditingSelectedHistoryResultPutsItsAddressInTheField() async {
+        let tab = TabState.Seed(title: "Home", url: URL(string: "https://home.example/"), placement: .current)
+        let address = "https://docs.example/guide"
+        let history = HistoryEntryState(
+            url: URL(string: address)!, title: "Guide",
+            firstVisitedAt: Date(timeIntervalSince1970: 1_700_000_000),
+            lastVisitedAt: Date(timeIntervalSince1970: 1_700_000_000))
+        let space = makeSpace([tab], history: [history])
+        let browser = BrowserStore(
+            seed: SessionState.Seed(spaces: [space]), showing: space.id, tabs: [space.id: tab.id])
+        let model = BrowserCommandPaletteModel(
+            browser: browser, space: browser.spaceModel(space.id), selectedTabID: tab.id, initialQuery: "",
+            commands: nil, isSourceAvailable: { _ in true }, dismiss: {})
+        var replacements: [String] = []
+        model.replaceText = { replacements.append($0) }
+
+        model.updateCompletionEditing(text: "guide", selection: NSRange(location: 5, length: 0), isComposing: false)
+        await model.waitForPendingResults()
+        let historyIndex = model.items.firstIndex { $0.row.kind == .history }
+        XCTAssertNotNil(historyIndex)
+        model.selectResult(at: historyIndex!)
+
+        XCTAssertTrue(model.editSelectedResult())
+        XCTAssertEqual(model.query, address)
+        XCTAssertEqual(replacements, [address])
+    }
+
     func testOversizedClipboardDoesNotPreventPaletteFromOpening() {
         let tab = TabState.Seed(title: "Example", url: URL(string: "https://example.com/path"), placement: .current)
         let space = makeSpace([tab])
@@ -101,10 +128,10 @@ final class BrowserCommandPaletteCompletionTests: XCTestCase {
         XCTAssertEqual(paletteWithoutPaste.items, openPalette(clipboard: "").items)
     }
 
-    private func makeSpace(_ tabs: [TabState.Seed]) -> SpaceState.Seed {
+    private func makeSpace(_ tabs: [TabState.Seed], history: [HistoryEntryState] = []) -> SpaceState.Seed {
         SpaceState.Seed(
             name: "Current", symbol: "globe", accent: .indigo, folders: [],
-            tabs: tabs)
+            tabs: tabs, history: history)
     }
 
 }

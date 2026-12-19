@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {
+      "id": "palette-edit-result-address",
+      "category": "new",
+      "message": "Option-Tab or Right Arrow puts a palette result's address in the field so you can edit it before opening it.",
+      "platforms": ["mac", "ios"]
+    },
+    {
+      "id": "typed-address-opens-directly",
+      "category": "fixed",
+      "message": "A complete address you type opens that address even when a matching page in history ranks as a Top Hit."
+    },
+    {
+      "id": "extension-side-panel-events",
+      "category": "fixed",
+      "message": "Extension side panels can open for background tabs, and extensions receive their panels' open and close events.",
+      "platforms": ["mac"]
+    }
+  ]
+}

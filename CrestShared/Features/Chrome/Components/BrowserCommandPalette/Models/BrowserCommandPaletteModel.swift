@@ -350,6 +350,21 @@ final class BrowserCommandPaletteModel {
         waitForAnswer { [weak self] in self?.moveSelection(by: 1) }
     }
 
+    /// Puts the selected row's own page address in the field without opening
+    /// it, leaving rows that name no page, such as searches and commands, as
+    /// they are. A narrowed palette leaves its provider or scope so the edited
+    /// text opens as an address instead of being searched.
+    @discardableResult
+    func editSelectedResult() -> Bool {
+        guard isCurrent, items.indices.contains(selectedResultIndex),
+            let address = items[selectedResultIndex].row.editableAddress
+        else { return false }
+        activeProvider = nil
+        activeScope = nil
+        narrowed(keeping: address)
+        return true
+    }
+
     /// Notes the modifier keys the person holds.
     func updateHeldModifiers(_ modifiers: EventModifiers) {
         let held = ShortcutModifiers(paletteModifiers: modifiers)
@@ -988,6 +1003,16 @@ extension BrowserCommandPaletteModel: PaletteMovePerformer {
     private func finish(_ remember: RememberPalettePick?) {
         if let remember { _ = try? browser.core.send(remember) }
         dismiss()
+    }
+}
+
+private extension PaletteRow {
+    /// The page address this row carries for editing, or nil when its address
+    /// is only how activating it runs a search or opens another application.
+    var editableAddress: String? {
+        guard let address, kind != .search, kind != .searchSuggestion, kind != .openExternalApplication
+        else { return nil }
+        return address
     }
 }
 

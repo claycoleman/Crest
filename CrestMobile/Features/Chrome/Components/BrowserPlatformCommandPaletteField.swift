@@ -203,17 +203,19 @@ struct BrowserPlatformCommandPaletteField: UIViewRepresentable {
         }
 
         /// A hardware keyboard's Tab runs the palette's Tab chain, Shift-Tab
-        /// moves back, Right Arrow accepts the completion, and Return with
-        /// Command, Shift or Option opens the row where those keys choose.
+        /// moves back, Option-Tab or Right Arrow at the end edits the selected
+        /// result's address, and Return with Command, Shift or Option opens
+        /// the row where those keys choose.
         override var keyCommands: [UIKeyCommand]? {
             guard markedTextRange == nil else { return super.keyCommands }
             var commands = [
                 command("\t", [], #selector(pressTab), String(localized: "Complete or Search Site")),
                 command("\t", .shift, #selector(pressBacktab), nil),
+                command("\t", .alternate, #selector(editSelectedResult), nil),
                 command(UIKeyCommand.inputEscape, [], #selector(pressEscape), nil),
             ]
-            if model?.urlCompletion != nil {
-                commands.append(command(UIKeyCommand.inputRightArrow, [], #selector(acceptCompletion), nil))
+            if model?.urlCompletion != nil || isCaretAtEnd {
+                commands.append(command(UIKeyCommand.inputRightArrow, [], #selector(pressRightArrow), nil))
             }
             for mask in model?.openingModifiers ?? [] {
                 commands.append(
@@ -233,8 +235,20 @@ struct BrowserPlatformCommandPaletteField: UIViewRepresentable {
             return command
         }
 
-        @objc private func acceptCompletion() {
-            model?.acceptURLCompletion()
+        private var isCaretAtEnd: Bool {
+            guard let range = selectedTextRange else { return false }
+            return range.isEmpty && compare(range.end, to: endOfDocument) == .orderedSame
+        }
+
+        @objc private func pressRightArrow() {
+            if model?.acceptURLCompletion() != true, isCaretAtEnd {
+                _ = model?.editSelectedResult()
+            }
+            refreshSuffix()
+        }
+
+        @objc private func editSelectedResult() {
+            _ = model?.editSelectedResult()
             refreshSuffix()
         }
 
